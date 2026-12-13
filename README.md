@@ -1,54 +1,39 @@
-# Dashboard Pertanian Provinsi Lampung
+# Dashboard Pertanian Lampung — Regresi Linear Berganda
 
-Website interaktif untuk menampilkan data luas panen padi, produksi padi, dan curah hujan menurut kabupaten/kota di Provinsi Lampung untuk tahun 2023, 2024, dan 2025.
+Aplikasi Python Flask untuk analisis produksi padi (Y) berdasarkan luas panen (X1) dan curah hujan (X2) menggunakan OLS.
 
-## Isi folder
-- `index.html` — halaman website (grafik, ringkasan, filter tahun, pencarian tabel).
-- `data_pertanian_lampung.csv` — data yang sudah dirapikan dari CSV sumber, dalam format satu baris per kabupaten/kota per tahun.
+## Menjalankan di komputer
+1. Install Python 3.10 atau lebih baru.
+2. Ekstrak folder proyek.
+3. Buka terminal di folder proyek.
+4. Buat virtual environment:
+   - Windows: `py -m venv .venv` lalu `.venv\\Scripts\\activate`
+   - macOS/Linux: `python3 -m venv .venv` lalu `source .venv/bin/activate`
+5. Install paket: `pip install -r requirements.txt`
+6. Jalankan: `python app.py`
+7. Buka `http://127.0.0.1:5000`.
+8. Unggah CSV penelitian melalui tombol Unggah & Analisis.
 
-## Cara menjalankan di komputer
-1. Unduh dan ekstrak ZIP.
-2. Buka folder `dashboard_pertanian_lampung`.
-3. Klik dua kali `index.html` atau buka melalui browser (Chrome/Edge).
-4. Pastikan koneksi internet aktif agar pustaka grafik Chart.js dapat dimuat dari CDN.
+## Format CSV
+Satu baris untuk satu kabupaten/kota pada satu tahun:
+`kabupaten_kota,tahun,luas_panen_ha,curah_hujan_mm,produksi_ton`
 
-## Cara memublikasikan website melalui GitHub Pages
-1. Masuk ke https://github.com dan login atau buat akun.
-2. Klik tombol **New repository**.
-3. Isi nama repository, misalnya `dashboard-pertanian-lampung`.
-4. Pilih **Public**, lalu klik **Create repository**.
-5. Pada halaman repository, klik **Add file → Upload files**.
-6. Unggah `index.html` dan `data_pertanian_lampung.csv` (README ini juga boleh diunggah).
-7. Klik **Commit changes** untuk menyimpan file.
-8. Buka tab **Settings** pada repository.
-9. Pilih menu **Pages** di bagian **Code and automation**.
-10. Pada bagian **Build and deployment**, pilih **Deploy from a branch**.
-11. Pilih branch **main** dan folder **/(root)**, lalu klik **Save**.
-12. Tunggu proses publikasi selesai. Alamat website akan tampil di bagian GitHub Pages, biasanya berbentuk:
-   `https://USERNAME.github.io/dashboard-pertanian-lampung/`
-   Ganti `USERNAME` dengan nama akun GitHub kamu.
+Contoh header:
+`kabupaten_kota,tahun,luas_panen_ha,curah_hujan_mm,produksi_ton`
 
-## Memperbarui data
-Jika ada data baru, perbarui bagian `DATA` di dalam `index.html` atau minta dibuatkan ulang dari CSV terbaru, lalu unggah kembali file yang sudah diperbarui ke repository GitHub.
+Gunakan data penelitian asli. File contoh yang dapat diunduh dari dashboard hanya contoh format, bukan data hasil penelitian.
 
-## Catatan sumber data
-File CSV yang diberikan berisi data untuk 15 kabupaten/kota dan tiga tahun (2023–2025). Website menampilkan tiga indikator yang tersedia: luas panen, produksi padi, dan curah hujan. File sumber tidak menyediakan kolom produktivitas terpisah, sehingga indikator tersebut tidak ditampilkan.
+## Metode
+- Y: produksi padi (ton)
+- X1: luas panen (ha)
+- X2: curah hujan (mm)
+- Model OLS: Ŷ = β0 + β1(luas_panen/1000) + β2(curah_hujan/100)
+- Pembagian data: acak 80:20, seed 42.
+- Evaluasi: MAE, MSE, RMSE, R², residual.
+- Untuk prediksi lintas waktu, ganti split acak menjadi pemisahan berbasis tahun (latih 2023–2024, uji 2025), jika sesuai tujuan penelitian.
 
+## GitHub
+Unggah seluruh isi folder proyek ke repository GitHub. Aplikasi Flask tidak berjalan sebagai situs statis GitHub Pages. Deploy ke layanan yang mendukung Python/Flask (misalnya Render atau Railway), atau jalankan secara lokal. `app.py` adalah backend Python; `templates/index.html` adalah antarmuka web.
 
-## Fitur peta interaktif
-Website menampilkan peta Provinsi Lampung dengan penanda lokasi 15 kabupaten/kota. Klik penanda untuk melihat luas panen, produksi padi, dan curah hujan sesuai tahun terpilih. Peta dasar menggunakan OpenStreetMap. Batas administratif dicoba dimuat dari layanan geospasial BIG; jika layanan batas tidak tersedia, penanda lokasi tetap ditampilkan. Titik penanda menunjukkan lokasi pusat wilayah secara perkiraan, bukan batas administrasi. Peta membutuhkan koneksi internet.
-
-
-## Peta tematik (choropleth)
-Website menampilkan dua peta berdampingan seperti contoh: peta curah hujan dan peta produksi padi. Setiap kabupaten/kota diberi warna berbeda berdasarkan kelompok relatif rendah, sedang, atau tinggi (pembagian tertil dari nilai pada tahun terpilih). Palet curah hujan menggunakan warna krem–jingga–merah bata, sedangkan produksi padi menggunakan hijau muda–hijau sedang–hijau tua. Klik wilayah untuk melihat nilai tepatnya. Peta berupa poligon vektor tanpa tile raster OpenStreetMap sehingga tidak menggunakan server tile yang sebelumnya menampilkan HTTP 403.
-
-Batas wilayah diambil dari GeoJSON Indonesia-Geojson-2026 (atribut WADMPR dan WADMKK), yang mendokumentasikan sumber geometri BIG dan kode wilayah Kemendagri. Data ini untuk visualisasi; periksa atribusi dan ketentuan sumber sebelum penggunaan lebih lanjut. Sumber: https://github.com/mashadinoor/Indonesia-Geojson-2026
-
-Catatan interpretasi: warna hanya mengelompokkan nilai curah hujan dan produksi padi. Peta ini tidak membuktikan hubungan sebab-akibat antara curah hujan dan hasil pertanian.
-
-
-Interpretasi: warna menunjukkan kelompok nilai indikator pada masing-masing tahun, bukan bukti bahwa curah hujan menyebabkan perubahan produksi. Hubungan/pengaruh curah hujan terhadap hasil pertanian perlu dianalisis lebih lanjut dengan metode statistik dan data tambahan.
-
-
-## Pembaruan warna peta
-Palet peta tematik diperbarui menjadi warna pastel yang lebih terang: curah hujan menggunakan kuning muda, jingga pastel, dan koral muda; produksi padi menggunakan hijau mint muda hingga hijau mint. Kategori rendah, sedang, dan tinggi tetap dibedakan.
+## Batasan
+Peta poligon kabupaten/kota belum disertakan karena file batas wilayah/GeoJSON dan CSV penelitian asli tidak tersedia pada sesi pembuatan ini. Dashboard menyediakan grafik dan ringkasan per kabupaten/kota; peta dapat ditambahkan setelah GeoJSON Lampung tersedia.
