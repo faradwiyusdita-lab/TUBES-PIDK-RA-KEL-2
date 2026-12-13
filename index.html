@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Dashboard interaktif luas panen, produksi padi, dan curah hujan kabupaten/kota di Provinsi Lampung tahun 2023–2025.">
+  <title>Dashboard Pertanian | Provinsi Lampung</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--ink:#17251f;--muted:#718078;--green:#176b4b;--green2:#e7f3ec;--line:#e5ebe7;--bg:#f5f8f6;--white:#fff;--gold:#d5a343}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    header{background:linear-gradient(120deg,#104b37,#1d7652);color:white;padding:34px max(22px,calc((100% - 1180px)/2)) 38px}
+    .eyebrow{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;opacity:.8;font-weight:700}
+    h1{font-size:clamp(27px,4vw,42px);line-height:1.12;margin:12px 0 10px;max-width:760px}
+    header p{margin:0;color:#d9eee3;max-width:680px;line-height:1.6}
+    main{max-width:1180px;margin:0 auto;padding:24px 20px 52px}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+    .toolbar label{font-size:13px;color:var(--muted);font-weight:700}
+    select{margin-left:8px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:white;color:var(--ink);font:inherit}
+    .note{font-size:12px;color:var(--muted)}
+    .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+    .card,.panel{background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 18px #183b2b08}
+    .card{padding:18px 20px}.card .label{font-size:13px;color:var(--muted);font-weight:600}
+    .value{font-size:clamp(23px,3vw,31px);font-weight:800;letter-spacing:-.8px;margin:8px 0 4px}
+    .sub{font-size:12px;color:var(--muted)}
+    .content-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:16px;margin-bottom:16px}
+    .panel{padding:20px;min-width:0}.panel h2{font-size:17px;margin:0 0 5px}
+    .panel .desc{font-size:12px;color:var(--muted);margin:0 0 18px}
+    .chart-wrap{height:330px;position:relative}
+    .table-panel{padding:20px}.table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .search{border:1px solid var(--line);border-radius:9px;padding:9px 12px;font:inherit;min-width:210px}
+    .table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
+    th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;background:#f7faf8}
+    th,td{padding:12px 13px;border-bottom:1px solid var(--line)}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+    tbody tr:hover{background:#f7fbf8}.region{font-weight:650}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+    @media(max-width:760px){.cards{grid-template-columns:1fr}.content-grid{grid-template-columns:1fr}.chart-wrap{height:290px}header{padding-top:28px}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Dashboard data • Lampung</div>
+  <h1>Potret Pertanian Padi Provinsi Lampung</h1>
+  <p>Jelajahi perkembangan luas panen, produksi padi, dan curah hujan pada kabupaten/kota di Provinsi Lampung selama 2023–2025.</p>
+</header>
+<main>
+  <div class="toolbar">
+    <label for="yearSelect">Pilih tahun
+      <select id="yearSelect"><option value="2023">2023</option><option value="2024">2024</option><option value="2025" selected>2025</option></select>
+    </label>
+    <span class="note">Sumber: file CSV yang diunggah pengguna • Satuan mengikuti data sumber</span>
+  </div>
+  <section class="cards">
+    <article class="card"><div class="label">Total luas panen</div><div class="value" id="totalArea">—</div><div class="sub">hektare (ha)</div></article>
+    <article class="card"><div class="label">Total produksi padi</div><div class="value" id="totalProduction">—</div><div class="sub">ton</div></article>
+    <article class="card"><div class="label">Rata-rata curah hujan</div><div class="value" id="avgRain">—</div><div class="sub">mm per kabupaten/kota</div></article>
+  </section>
+  <section class="content-grid">
+    <article class="panel">
+      <h2>Produksi padi per kabupaten/kota</h2><p class="desc">Perbandingan produksi pada tahun yang dipilih (ton).</p>
+      <div class="chart-wrap"><canvas id="productionChart" aria-label="Grafik produksi padi"></canvas></div>
+    </article>
+    <article class="panel">
+      <h2>Komposisi indikator</h2><p class="desc">Pilih indikator untuk melihat perbandingan antarwilayah.</p>
+      <label class="note" for="metricSelect">Indikator </label>
+      <select id="metricSelect" style="margin:8px 0 16px"><option value="luas_panen_ha">Luas panen (ha)</option><option value="produksi_ton" selected>Produksi (ton)</option><option value="curah_hujan_mm">Curah hujan (mm)</option></select>
+      <div class="chart-wrap"><canvas id="metricChart" aria-label="Grafik indikator pertanian"></canvas></div>
+    </article>
+  </section>
+  <section class="panel table-panel">
+    <div class="table-head"><div><h2>Data kabupaten/kota</h2><p class="desc" style="margin:5px 0 0">Seluruh data untuk tahun yang dipilih.</p></div><input class="search" id="searchInput" type="search" placeholder="Cari kabupaten/kota..."></div>
+    <div class="table-scroll"><table><thead><tr><th>Kabupaten/Kota</th><th class="num">Luas panen (ha)</th><th class="num">Produksi (ton)</th><th class="num">Curah hujan (mm)</th></tr></thead><tbody id="dataBody"></tbody></table></div>
+  </section>
+</main>
+<footer>Dashboard Pertanian Provinsi Lampung • Periode 2023–2025</footer>
+<script>
+const DATA = [{"kabupaten_kota": "Lampung Barat", "tahun": 2023, "luas_panen_ha": 13514, "produksi_ton": 70923, "curah_hujan_mm": 157}, {"kabupaten_kota": "Lampung Barat", "tahun": 2024, "luas_panen_ha": 13405, "produksi_ton": 63046, "curah_hujan_mm": 256}, {"kabupaten_kota": "Lampung Barat", "tahun": 2025, "luas_panen_ha": 11638, "produksi_ton": 59774, "curah_hujan_mm": 241}, {"kabupaten_kota": "Tanggamus", "tahun": 2023, "luas_panen_ha": 25431, "produksi_ton": 147163, "curah_hujan_mm": 162}, {"kabupaten_kota": "Tanggamus", "tahun": 2024, "luas_panen_ha": 23943, "produksi_ton": 135017, "curah_hujan_mm": 231}, {"kabupaten_kota": "Tanggamus", "tahun": 2025, "luas_panen_ha": 25801, "produksi_ton": 147440, "curah_hujan_mm": 251}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2023, "luas_panen_ha": 52334, "produksi_ton": 294549, "curah_hujan_mm": 134}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2024, "luas_panen_ha": 57885, "produksi_ton": 317834, "curah_hujan_mm": 182}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2025, "luas_panen_ha": 76006, "produksi_ton": 460853, "curah_hujan_mm": 205}, {"kabupaten_kota": "Lampung Timur", "tahun": 2023, "luas_panen_ha": 94070, "produksi_ton": 475668, "curah_hujan_mm": 173}, {"kabupaten_kota": "Lampung Timur", "tahun": 2024, "luas_panen_ha": 93340, "produksi_ton": 482716, "curah_hujan_mm": 190}, {"kabupaten_kota": "Lampung Timur", "tahun": 2025, "luas_panen_ha": 98026, "produksi_ton": 526198, "curah_hujan_mm": 211}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2023, "luas_panen_ha": 108130, "produksi_ton": 608009, "curah_hujan_mm": 171}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2024, "luas_panen_ha": 107705, "produksi_ton": 614017, "curah_hujan_mm": 204}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2025, "luas_panen_ha": 121929, "produksi_ton": 694734, "curah_hujan_mm": 218}, {"kabupaten_kota": "Lampung Utara", "tahun": 2023, "luas_panen_ha": 17835, "produksi_ton": 72391, "curah_hujan_mm": 173}, {"kabupaten_kota": "Lampung Utara", "tahun": 2024, "luas_panen_ha": 15093, "produksi_ton": 63179, "curah_hujan_mm": 230}, {"kabupaten_kota": "Lampung Utara", "tahun": 2025, "luas_panen_ha": 23689, "produksi_ton": 107276, "curah_hujan_mm": 233}, {"kabupaten_kota": "Way Kanan", "tahun": 2023, "luas_panen_ha": 18721, "produksi_ton": 84631, "curah_hujan_mm": 180}, {"kabupaten_kota": "Way Kanan", "tahun": 2024, "luas_panen_ha": 19986, "produksi_ton": 95711, "curah_hujan_mm": 229}, {"kabupaten_kota": "Way Kanan", "tahun": 2025, "luas_panen_ha": 25712, "produksi_ton": 119142, "curah_hujan_mm": 233}, {"kabupaten_kota": "Tulangbawang", "tahun": 2023, "luas_panen_ha": 72025, "produksi_ton": 319194, "curah_hujan_mm": 173}, {"kabupaten_kota": "Tulangbawang", "tahun": 2024, "luas_panen_ha": 75344, "produksi_ton": 375140, "curah_hujan_mm": 262}, {"kabupaten_kota": "Tulangbawang", "tahun": 2025, "luas_panen_ha": 75524, "produksi_ton": 383194, "curah_hujan_mm": 228}, {"kabupaten_kota": "Pesawaran", "tahun": 2023, "luas_panen_ha": 23010, "produksi_ton": 121693, "curah_hujan_mm": 144}, {"kabupaten_kota": "Pesawaran", "tahun": 2024, "luas_panen_ha": 21910, "produksi_ton": 115934, "curah_hujan_mm": 183}, {"kabupaten_kota": "Pesawaran", "tahun": 2025, "luas_panen_ha": 30348, "produksi_ton": 157354, "curah_hujan_mm": 200}, {"kabupaten_kota": "Pringsewu", "tahun": 2023, "luas_panen_ha": 21753, "produksi_ton": 128638, "curah_hujan_mm": 127}, {"kabupaten_kota": "Pringsewu", "tahun": 2024, "luas_panen_ha": 22651, "produksi_ton": 143903, "curah_hujan_mm": 172}, {"kabupaten_kota": "Pringsewu", "tahun": 2025, "luas_panen_ha": 24882, "produksi_ton": 154782, "curah_hujan_mm": 172}, {"kabupaten_kota": "Mesuji", "tahun": 2023, "luas_panen_ha": 56726, "produksi_ton": 296527, "curah_hujan_mm": 176}, {"kabupaten_kota": "Mesuji", "tahun": 2024, "luas_panen_ha": 56395, "produksi_ton": 271572, "curah_hujan_mm": 206}, {"kabupaten_kota": "Mesuji", "tahun": 2025, "luas_panen_ha": 51901, "produksi_ton": 282558, "curah_hujan_mm": 209}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2023, "luas_panen_ha": 9943, "produksi_ton": 45954, "curah_hujan_mm": 196}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2024, "luas_panen_ha": 7283, "produksi_ton": 29539, "curah_hujan_mm": 174}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2025, "luas_panen_ha": 11561, "produksi_ton": 53623, "curah_hujan_mm": 195}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2023, "luas_panen_ha": 10860, "produksi_ton": 60121, "curah_hujan_mm": 187}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2024, "luas_panen_ha": 11091, "produksi_ton": 51619, "curah_hujan_mm": 245}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2025, "luas_panen_ha": 13582, "produksi_ton": 72007, "curah_hujan_mm": 272}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2023, "luas_panen_ha": 478, "produksi_ton": 2444, "curah_hujan_mm": 134}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2024, "luas_panen_ha": 531, "produksi_ton": 2716, "curah_hujan_mm": 212}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2025, "luas_panen_ha": 630, "produksi_ton": 3365, "curah_hujan_mm": 207}, {"kabupaten_kota": "Kota Metro", "tahun": 2023, "luas_panen_ha": 5279, "produksi_ton": 29993, "curah_hujan_mm": 148}, {"kabupaten_kota": "Kota Metro", "tahun": 2024, "luas_panen_ha": 5154, "produksi_ton": 29404, "curah_hujan_mm": 182}, {"kabupaten_kota": "Kota Metro", "tahun": 2025, "luas_panen_ha": 4786, "produksi_ton": 30328, "curah_hujan_mm": 194}];
+const fmt = n => new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(n);
+let productionChart, metricChart;
+const colors = {green:'#176b4b',gold:'#d5a343'};
+function currentRows(){const year=Number(document.getElementById('yearSelect').value);return DATA.filter(d=>d.tahun===year)}
+function render(){
+ const rows=currentRows(), area=rows.reduce((s,d)=>s+d.luas_panen_ha,0), prod=rows.reduce((s,d)=>s+d.produksi_ton,0), rain=rows.reduce((s,d)=>s+d.curah_hujan_mm,0);
+ document.getElementById('totalArea').textContent=fmt(area);
+ document.getElementById('totalProduction').textContent=fmt(prod);
+ document.getElementById('avgRain').textContent=fmt(rain/rows.length);
+ const labels=rows.map(d=>d.kabupaten_kota);
+ const prodData=rows.map(d=>d.produksi_ton);
+ if(productionChart)productionChart.destroy();
+ productionChart=new Chart(document.getElementById('productionChart'),{type:'bar',data:{labels,datasets:[{label:'Produksi (ton)',data:prodData,backgroundColor:colors.green,borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{callback:v=>fmt(v)},grid:{color:'#edf1ee'}},y:{grid:{display:false},ticks:{font:{size:10}}}}}});
+ const metric=document.getElementById('metricSelect').value, names={luas_panen_ha:'Luas panen (ha)',produksi_ton:'Produksi (ton)',curah_hujan_mm:'Curah hujan (mm)'};
+ if(metricChart)metricChart.destroy();
+ metricChart=new Chart(document.getElementById('metricChart'),{type:'bar',data:{labels,datasets:[{label:names[metric],data:rows.map(d=>d[metric]),backgroundColor:colors.gold,borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{display:false},grid:{display:false}},y:{beginAtZero:true,grid:{color:'#edf1ee'},ticks:{callback:v=>fmt(v)}}}}});
+ renderTable();
+}
+function renderTable(){
+ const rows=currentRows(), q=document.getElementById('searchInput').value.toLowerCase();
+ document.getElementById('dataBody').innerHTML=rows.filter(d=>d.kabupaten_kota.toLowerCase().includes(q)).map(d=>`<tr><td class="region">${d.kabupaten_kota}</td><td class="num">${fmt(d.luas_panen_ha)}</td><td class="num">${fmt(d.produksi_ton)}</td><td class="num">${fmt(d.curah_hujan_mm)}</td></tr>`).join('');
+}
+document.getElementById('yearSelect').addEventListener('change',render);
+document.getElementById('metricSelect').addEventListener('change',render);
+document.getElementById('searchInput').addEventListener('input',renderTable);
+render();
+</script>
+</body>
+</html>
