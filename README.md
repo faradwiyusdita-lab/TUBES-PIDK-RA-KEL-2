@@ -33,3 +33,22 @@ Jika ada data baru, perbarui bagian `DATA` di dalam `index.html` atau minta dibu
 
 ## Catatan sumber data
 File CSV yang diberikan berisi data untuk 15 kabupaten/kota dan tiga tahun (2023–2025). Website menampilkan tiga indikator yang tersedia: luas panen, produksi padi, dan curah hujan. File sumber tidak menyediakan kolom produktivitas terpisah, sehingga indikator tersebut tidak ditampilkan.
+
+
+## Fitur peta interaktif
+Website menampilkan peta Provinsi Lampung dengan penanda lokasi 15 kabupaten/kota. Klik penanda untuk melihat luas panen, produksi padi, dan curah hujan sesuai tahun terpilih. Peta dasar menggunakan OpenStreetMap. Batas administratif dicoba dimuat dari layanan geospasial BIG; jika layanan batas tidak tersedia, penanda lokasi tetap ditampilkan. Titik penanda menunjukkan lokasi pusat wilayah secara perkiraan, bukan batas administrasi. Peta membutuhkan koneksi internet.
+
+
+## Peta tematik (choropleth)
+Website menampilkan dua peta berdampingan seperti contoh: peta curah hujan dan peta produksi padi. Setiap kabupaten/kota diberi warna berbeda berdasarkan kelompok relatif rendah, sedang, atau tinggi (pembagian tertil dari nilai pada tahun terpilih). Palet curah hujan menggunakan warna krem–jingga–merah bata, sedangkan produksi padi menggunakan hijau muda–hijau sedang–hijau tua. Klik wilayah untuk melihat nilai tepatnya. Peta berupa poligon vektor tanpa tile raster OpenStreetMap sehingga tidak menggunakan server tile yang sebelumnya menampilkan HTTP 403.
+
+Batas wilayah diambil dari GeoJSON Indonesia-Geojson-2026 (atribut WADMPR dan WADMKK), yang mendokumentasikan sumber geometri BIG dan kode wilayah Kemendagri. Data ini untuk visualisasi; periksa atribusi dan ketentuan sumber sebelum penggunaan lebih lanjut. Sumber: https://github.com/mashadinoor/Indonesia-Geojson-2026
+
+Catatan interpretasi: warna hanya mengelompokkan nilai curah hujan dan produksi padi. Peta ini tidak membuktikan hubungan sebab-akibat antara curah hujan dan hasil pertanian.
+
+
+Interpretasi: warna menunjukkan kelompok nilai indikator pada masing-masing tahun, bukan bukti bahwa curah hujan menyebabkan perubahan produksi. Hubungan/pengaruh curah hujan terhadap hasil pertanian perlu dianalisis lebih lanjut dengan metode statistik dan data tambahan.
+
+
+## Pembaruan warna peta
+Palet peta tematik diperbarui menjadi warna pastel yang lebih terang: curah hujan menggunakan kuning muda, jingga pastel, dan koral muda; produksi padi menggunakan hijau mint muda hingga hijau mint. Kategori rendah, sedang, dan tinggi tetap dibedakan.

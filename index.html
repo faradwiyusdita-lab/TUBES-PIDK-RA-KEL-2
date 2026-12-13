@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Dashboard interaktif luas panen, produksi padi, dan curah hujan kabupaten/kota di Provinsi Lampung tahun 2023–2025.">
   <title>Dashboard Pertanian | Provinsi Lampung</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root{--ink:#17251f;--muted:#718078;--green:#176b4b;--green2:#e7f3ec;--line:#e5ebe7;--bg:#f5f8f6;--white:#fff;--gold:#d5a343}
@@ -27,6 +29,17 @@
     .panel{padding:20px;min-width:0}.panel h2{font-size:17px;margin:0 0 5px}
     .panel .desc{font-size:12px;color:var(--muted);margin:0 0 18px}
     .chart-wrap{height:330px;position:relative}
+    .map-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+    .map-panel{min-width:0}
+    .choropleth-map{height:430px;width:100%;border-radius:12px;background:#fbfcfb;z-index:1}
+    .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}
+    .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+    .map-status{font-size:12px;color:var(--muted);margin-top:8px}
+    .map-status-wide{grid-column:1/-1;margin-top:-6px}
+    .region-label{background:transparent;border:0;box-shadow:none;color:#17352a;font-size:10px;font-weight:700;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center;white-space:nowrap}
+    .leaflet-tooltip.region-label:before{display:none}
+    .leaflet-container{font-family:inherit}
+    @media(max-width:900px){.map-grid{grid-template-columns:1fr}.choropleth-map{height:380px}}
     .table-panel{padding:20px}.table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
     .search{border:1px solid var(--line);border-radius:9px;padding:9px 12px;font:inherit;min-width:210px}
     .table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
@@ -55,6 +68,29 @@
     <article class="card"><div class="label">Total produksi padi</div><div class="value" id="totalProduction">—</div><div class="sub">ton</div></article>
     <article class="card"><div class="label">Rata-rata curah hujan</div><div class="value" id="avgRain">—</div><div class="sub">mm per kabupaten/kota</div></article>
   </section>
+  <section class="map-grid">
+    <article class="panel map-panel">
+      <h2>Peta Curah Hujan</h2>
+      <p class="desc">Sebaran curah hujan menurut kabupaten/kota (mm).</p>
+      <div id="rainMap" class="choropleth-map" role="application" aria-label="Peta tematik curah hujan Provinsi Lampung"></div>
+      <div class="legend">
+        <span><i style="background:#FFF1B8"></i>Rendah</span>
+        <span><i style="background:#FFD08A"></i>Sedang</span>
+        <span><i style="background:#FF9B85"></i>Tinggi</span>
+      </div>
+    </article>
+    <article class="panel map-panel">
+      <h2>Peta Produksi Padi</h2>
+      <p class="desc">Sebaran produksi padi menurut kabupaten/kota (ton).</p>
+      <div id="productionMap" class="choropleth-map" role="application" aria-label="Peta tematik produksi padi Provinsi Lampung"></div>
+      <div class="legend">
+        <span><i style="background:#DDF3E5"></i>Rendah</span>
+        <span><i style="background:#9ADBB8"></i>Sedang</span>
+        <span><i style="background:#55B98A"></i>Tinggi</span>
+      </div>
+    </article>
+    <div id="mapStatus" class="map-status map-status-wide">Memuat batas wilayah kabupaten/kota…</div>
+  </section>
   <section class="content-grid">
     <article class="panel">
       <h2>Produksi padi per kabupaten/kota</h2><p class="desc">Perbandingan produksi pada tahun yang dipilih (ton).</p>
@@ -77,9 +113,107 @@
 const DATA = [{"kabupaten_kota": "Lampung Barat", "tahun": 2023, "luas_panen_ha": 13514, "produksi_ton": 70923, "curah_hujan_mm": 157}, {"kabupaten_kota": "Lampung Barat", "tahun": 2024, "luas_panen_ha": 13405, "produksi_ton": 63046, "curah_hujan_mm": 256}, {"kabupaten_kota": "Lampung Barat", "tahun": 2025, "luas_panen_ha": 11638, "produksi_ton": 59774, "curah_hujan_mm": 241}, {"kabupaten_kota": "Tanggamus", "tahun": 2023, "luas_panen_ha": 25431, "produksi_ton": 147163, "curah_hujan_mm": 162}, {"kabupaten_kota": "Tanggamus", "tahun": 2024, "luas_panen_ha": 23943, "produksi_ton": 135017, "curah_hujan_mm": 231}, {"kabupaten_kota": "Tanggamus", "tahun": 2025, "luas_panen_ha": 25801, "produksi_ton": 147440, "curah_hujan_mm": 251}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2023, "luas_panen_ha": 52334, "produksi_ton": 294549, "curah_hujan_mm": 134}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2024, "luas_panen_ha": 57885, "produksi_ton": 317834, "curah_hujan_mm": 182}, {"kabupaten_kota": "Lampung Selatan", "tahun": 2025, "luas_panen_ha": 76006, "produksi_ton": 460853, "curah_hujan_mm": 205}, {"kabupaten_kota": "Lampung Timur", "tahun": 2023, "luas_panen_ha": 94070, "produksi_ton": 475668, "curah_hujan_mm": 173}, {"kabupaten_kota": "Lampung Timur", "tahun": 2024, "luas_panen_ha": 93340, "produksi_ton": 482716, "curah_hujan_mm": 190}, {"kabupaten_kota": "Lampung Timur", "tahun": 2025, "luas_panen_ha": 98026, "produksi_ton": 526198, "curah_hujan_mm": 211}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2023, "luas_panen_ha": 108130, "produksi_ton": 608009, "curah_hujan_mm": 171}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2024, "luas_panen_ha": 107705, "produksi_ton": 614017, "curah_hujan_mm": 204}, {"kabupaten_kota": "Lampung Tengah", "tahun": 2025, "luas_panen_ha": 121929, "produksi_ton": 694734, "curah_hujan_mm": 218}, {"kabupaten_kota": "Lampung Utara", "tahun": 2023, "luas_panen_ha": 17835, "produksi_ton": 72391, "curah_hujan_mm": 173}, {"kabupaten_kota": "Lampung Utara", "tahun": 2024, "luas_panen_ha": 15093, "produksi_ton": 63179, "curah_hujan_mm": 230}, {"kabupaten_kota": "Lampung Utara", "tahun": 2025, "luas_panen_ha": 23689, "produksi_ton": 107276, "curah_hujan_mm": 233}, {"kabupaten_kota": "Way Kanan", "tahun": 2023, "luas_panen_ha": 18721, "produksi_ton": 84631, "curah_hujan_mm": 180}, {"kabupaten_kota": "Way Kanan", "tahun": 2024, "luas_panen_ha": 19986, "produksi_ton": 95711, "curah_hujan_mm": 229}, {"kabupaten_kota": "Way Kanan", "tahun": 2025, "luas_panen_ha": 25712, "produksi_ton": 119142, "curah_hujan_mm": 233}, {"kabupaten_kota": "Tulangbawang", "tahun": 2023, "luas_panen_ha": 72025, "produksi_ton": 319194, "curah_hujan_mm": 173}, {"kabupaten_kota": "Tulangbawang", "tahun": 2024, "luas_panen_ha": 75344, "produksi_ton": 375140, "curah_hujan_mm": 262}, {"kabupaten_kota": "Tulangbawang", "tahun": 2025, "luas_panen_ha": 75524, "produksi_ton": 383194, "curah_hujan_mm": 228}, {"kabupaten_kota": "Pesawaran", "tahun": 2023, "luas_panen_ha": 23010, "produksi_ton": 121693, "curah_hujan_mm": 144}, {"kabupaten_kota": "Pesawaran", "tahun": 2024, "luas_panen_ha": 21910, "produksi_ton": 115934, "curah_hujan_mm": 183}, {"kabupaten_kota": "Pesawaran", "tahun": 2025, "luas_panen_ha": 30348, "produksi_ton": 157354, "curah_hujan_mm": 200}, {"kabupaten_kota": "Pringsewu", "tahun": 2023, "luas_panen_ha": 21753, "produksi_ton": 128638, "curah_hujan_mm": 127}, {"kabupaten_kota": "Pringsewu", "tahun": 2024, "luas_panen_ha": 22651, "produksi_ton": 143903, "curah_hujan_mm": 172}, {"kabupaten_kota": "Pringsewu", "tahun": 2025, "luas_panen_ha": 24882, "produksi_ton": 154782, "curah_hujan_mm": 172}, {"kabupaten_kota": "Mesuji", "tahun": 2023, "luas_panen_ha": 56726, "produksi_ton": 296527, "curah_hujan_mm": 176}, {"kabupaten_kota": "Mesuji", "tahun": 2024, "luas_panen_ha": 56395, "produksi_ton": 271572, "curah_hujan_mm": 206}, {"kabupaten_kota": "Mesuji", "tahun": 2025, "luas_panen_ha": 51901, "produksi_ton": 282558, "curah_hujan_mm": 209}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2023, "luas_panen_ha": 9943, "produksi_ton": 45954, "curah_hujan_mm": 196}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2024, "luas_panen_ha": 7283, "produksi_ton": 29539, "curah_hujan_mm": 174}, {"kabupaten_kota": "Tulang Bawang Barat", "tahun": 2025, "luas_panen_ha": 11561, "produksi_ton": 53623, "curah_hujan_mm": 195}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2023, "luas_panen_ha": 10860, "produksi_ton": 60121, "curah_hujan_mm": 187}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2024, "luas_panen_ha": 11091, "produksi_ton": 51619, "curah_hujan_mm": 245}, {"kabupaten_kota": "Pesisir Barat", "tahun": 2025, "luas_panen_ha": 13582, "produksi_ton": 72007, "curah_hujan_mm": 272}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2023, "luas_panen_ha": 478, "produksi_ton": 2444, "curah_hujan_mm": 134}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2024, "luas_panen_ha": 531, "produksi_ton": 2716, "curah_hujan_mm": 212}, {"kabupaten_kota": "Kota Bandar Lampung", "tahun": 2025, "luas_panen_ha": 630, "produksi_ton": 3365, "curah_hujan_mm": 207}, {"kabupaten_kota": "Kota Metro", "tahun": 2023, "luas_panen_ha": 5279, "produksi_ton": 29993, "curah_hujan_mm": 148}, {"kabupaten_kota": "Kota Metro", "tahun": 2024, "luas_panen_ha": 5154, "produksi_ton": 29404, "curah_hujan_mm": 182}, {"kabupaten_kota": "Kota Metro", "tahun": 2025, "luas_panen_ha": 4786, "produksi_ton": 30328, "curah_hujan_mm": 194}];
 const fmt = n => new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(n);
 let productionChart, metricChart;
+let rainMap, productionMap, boundaryData;
 const colors = {green:'#176b4b',gold:'#d5a343'};
+const boundaryUrl = 'https://raw.githubusercontent.com/mashadinoor/Indonesia-Geojson-2026/main/Geojson/indonesia_kabupaten.geojson';
+
+function normalizeRegion(name){
+ return String(name||'').toLowerCase()
+  .replace(/^kabupaten\s+/,'').replace(/^kab\.\s*/,'')
+  .replace(/^kota\s+/,'').replace(/[^a-z0-9]/g,'');
+}
+function findDataRow(featureName, rows){
+ const key=normalizeRegion(featureName);
+ return rows.find(d=>normalizeRegion(d.kabupaten_kota)===key ||
+   (key==='bandarlampung' && normalizeRegion(d.kabupaten_kota)==='bandarlampung'));
+}
+function quantileThresholds(values){
+ const sorted=[...values].sort((a,b)=>a-b);
+ return [sorted[Math.floor((sorted.length-1)/3)],sorted[Math.floor(2*(sorted.length-1)/3)]];
+}
+function colorFor(value, thresholds, palette){
+ if(value<=thresholds[0])return palette[0];
+ if(value<=thresholds[1])return palette[1];
+ return palette[2];
+}
+function makeThematicMap(elementId, metric, palette, unit, mapTitle){
+ const map=L.map(elementId,{zoomControl:true,attributionControl:true,scrollWheelZoom:false});
+ // Peta vektor tanpa tile raster eksternal agar tidak mengulang masalah HTTP 403.
+ map.setView([-4.9,105.0],7);
+ L.control.attribution({prefix:'Batas wilayah: GeoJSON Indonesia-Geojson-2026'}).addTo(map);
+ const layer=L.geoJSON(boundaryData,{
+  filter:feature=>String(feature.properties?.WADMPR||'').toLowerCase()==='lampung',
+  style:feature=>{
+   const rows=currentRows();
+   const row=findDataRow(feature.properties?.WADMKK,rows);
+   const vals=rows.map(d=>d[metric]);
+   const thresholds=quantileThresholds(vals);
+   return {color:'#ffffff',weight:1.5,opacity:1,fillColor:row?colorFor(row[metric],thresholds,palette):'#e5e9e6',fillOpacity:0.95};
+  },
+  onEachFeature:(feature,poly)=>{
+   const name=feature.properties?.WADMKK||'Wilayah';
+   const row=findDataRow(name,currentRows());
+   if(row){
+    poly.bindPopup(`<strong>${row.kabupaten_kota}</strong><br>${mapTitle}: ${fmt(row[metric])} ${unit}<br>Tahun: ${document.getElementById('yearSelect').value}`);
+    poly.bindTooltip(name.replace(/^Kabupaten\s+/i,'').replace(/^Kota\s+/i,''),{permanent:true,direction:'center',className:'region-label',opacity:1});
+   }
+   poly.on('mouseover',e=>e.target.setStyle({weight:2.5,color:'#263b31',fillOpacity:1}));
+   poly.on('mouseout',e=>layer.resetStyle(e.target));
+  }
+ }).addTo(map);
+ map.fitBounds(layer.getBounds(),{padding:[8,8]});
+ return {map,layer,metric,palette,unit,mapTitle};
+}
+function refreshThematicMaps(){
+ if(!boundaryData || !rainMap || !productionMap)return;
+ [rainMap,productionMap].forEach(obj=>{
+  const rows=currentRows();
+  const thresholds=quantileThresholds(rows.map(d=>d[obj.metric]));
+  obj.layer.setStyle(feature=>{
+   const row=findDataRow(feature.properties?.WADMKK,rows);
+   return {fillColor:row?colorFor(row[obj.metric],thresholds,obj.palette):'#e5e9e6'};
+  });
+  obj.layer.eachLayer(poly=>{
+   const name=poly.feature.properties?.WADMKK||'Wilayah';
+   const row=findDataRow(name,rows);
+   if(row)poly.setPopupContent(`<strong>${row.kabupaten_kota}</strong><br>${obj.mapTitle}: ${fmt(row[obj.metric])} ${obj.unit}<br>Tahun: ${document.getElementById('yearSelect').value}`);
+  });
+ });
+}
+async function initThematicMaps(){
+ if(!window.L){document.getElementById('mapStatus').textContent='Pustaka peta tidak berhasil dimuat. Periksa koneksi internet.';return;}
+ try{
+  const response=await fetch(boundaryUrl);
+  if(!response.ok)throw new Error('GeoJSON tidak dapat diambil: '+response.status);
+  const all=await response.json();
+  boundaryData={type:'FeatureCollection',features:all.features.filter(f=>String(f.properties?.WADMPR||'').toLowerCase()==='lampung')};
+  if(!boundaryData.features.length)throw new Error('Tidak ditemukan poligon wilayah Lampung.');
+  rainMap=makeThematicMap('rainMap','curah_hujan_mm',['#FFF1B8','#FFD08A','#FF9B85'],'mm','Curah hujan');
+  productionMap=makeThematicMap('productionMap','produksi_ton',['#DDF3E5','#9ADBB8','#55B98A'],'ton','Produksi padi');
+  document.getElementById('mapStatus').textContent=`Peta tematik berhasil dimuat: ${boundaryData.features.length} poligon kabupaten/kota Provinsi Lampung. Klik wilayah untuk melihat nilai datanya.`;
+ }catch(error){
+  document.getElementById('mapStatus').textContent='Peta batas wilayah gagal dimuat. Periksa koneksi internet atau ketersediaan GeoJSON. Detail: '+error.message;
+ }
+}
 function currentRows(){const year=Number(document.getElementById('yearSelect').value);return DATA.filter(d=>d.tahun===year)}
+function initMap(){
+ if(!window.L){document.getElementById('mapStatus').textContent='Pustaka peta tidak berhasil dimuat. Periksa koneksi internet.';return;}
+ lampungMap=L.map('lampungMap').setView([-4.85,105.05],7);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lampungMap);
+ const boundaryUrl='https://geoservices.big.go.id/rbi/rest/services/BATASWILAYAH/BATAS_WILAYAH/MapServer/13/query?where=wadmpr%3D%27Lampung%27&outFields=*&returnGeometry=true&outSR=4326&f=geojson';
+ fetch(boundaryUrl).then(r=>{if(!r.ok)throw new Error('Batas wilayah tidak tersedia');return r.json();}).then(gj=>{
+   if(gj.features&&gj.features.length){L.geoJSON(gj,{style:{color:'#176b4b',weight:1.5,fillColor:'#80b99b',fillOpacity:.12}}).addTo(lampungMap);document.getElementById('mapStatus').textContent='Batas administratif dimuat dari layanan geospasial BIG.';}
+   else document.getElementById('mapStatus').textContent='Peta dasar dan penanda kabupaten/kota ditampilkan.';
+ }).catch(()=>{document.getElementById('mapStatus').textContent='Peta dasar dan penanda lokasi ditampilkan. Garis batas administratif tidak tersedia dari layanan saat ini.';});
+ regionLocations.forEach(loc=>{const marker=L.circleMarker([loc.lat,loc.lng],{radius:7,color:'#fff',weight:2,fillColor:'#176b4b',fillOpacity:1}).addTo(lampungMap);marker.bindPopup('');mapMarkers.push({name:loc.name,marker});});
+ updateMapPopups();setTimeout(()=>lampungMap.invalidateSize(),250);
+}
+function updateMapPopups(){
+ if(!lampungMap)return;const rows=currentRows();
+ mapMarkers.forEach(({name,marker})=>{const row=rows.find(d=>d.kabupaten_kota===name);if(row)marker.setPopupContent(`<strong>${name}</strong><br>Luas panen: ${fmt(row.luas_panen_ha)} ha<br>Produksi: ${fmt(row.produksi_ton)} ton<br>Curah hujan: ${fmt(row.curah_hujan_mm)} mm`);});
+}
 function render(){
+ refreshThematicMaps();
  const rows=currentRows(), area=rows.reduce((s,d)=>s+d.luas_panen_ha,0), prod=rows.reduce((s,d)=>s+d.produksi_ton,0), rain=rows.reduce((s,d)=>s+d.curah_hujan_mm,0);
  document.getElementById('totalArea').textContent=fmt(area);
  document.getElementById('totalProduction').textContent=fmt(prod);
@@ -100,6 +234,7 @@ function renderTable(){
 document.getElementById('yearSelect').addEventListener('change',render);
 document.getElementById('metricSelect').addEventListener('change',render);
 document.getElementById('searchInput').addEventListener('input',renderTable);
+initThematicMaps();
 render();
 </script>
 </body>
