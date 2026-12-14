@@ -1,122 +1,145 @@
-
-from flask import Flask, render_template, request, redirect, url_for, flash, send_file
+"""Web sederhana: klik tahun untuk melihat sebaran padi Lampung + regresi linier berganda."""
+import json
 import pandas as pd
-import numpy as np
 import statsmodels.api as sm
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
-from io import BytesIO
-import os
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "lampung-dashboard-dev")
-DATA_PATH = os.path.join("data", "data_pertanian_lampung.csv")
-os.makedirs("data", exist_ok=True)
+TAHUN = [2023, 2024, 2025]
 
-# Dataset standar yang diterima:
-# kabupaten_kota,tahun,luas_panen_ha,curah_hujan_mm,produksi_ton
-def load_data(file_obj=None):
-    df = pd.read_csv(file_obj if file_obj is not None else DATA_PATH)
-    df.columns = [str(c).strip().lower() for c in df.columns]
-    # Alias nama kolom umum agar file CSV lebih mudah digunakan
-    aliases = {
-        "kabupaten/kota":"kabupaten_kota", "kabupaten_kota":"kabupaten_kota",
-        "tahun":"tahun", "luas panen":"luas_panen_ha",
-        "luas_panen":"luas_panen_ha", "luas_panen_ha":"luas_panen_ha",
-        "curah hujan":"curah_hujan_mm", "curah_hujan":"curah_hujan_mm",
-        "curah_hujan_mm":"curah_hujan_mm", "produksi":"produksi_ton",
-        "produksi padi":"produksi_ton", "produksi_ton":"produksi_ton"
-    }
-    df = df.rename(columns={c: aliases.get(c,c) for c in df.columns})
-    required = ["kabupaten_kota","tahun","luas_panen_ha","curah_hujan_mm","produksi_ton"]
-    missing = [c for c in required if c not in df.columns]
-    if missing:
-        raise ValueError("Kolom belum lengkap: " + ", ".join(missing) +
-          ". Gunakan format CSV contoh yang disediakan (satu baris per kabupaten/kota per tahun).")
-    for c in ["tahun","luas_panen_ha","curah_hujan_mm","produksi_ton"]:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
-    df = df.dropna(subset=required).copy()
-    df["tahun"] = df["tahun"].astype(int)
-    if (df[["luas_panen_ha","curah_hujan_mm","produksi_ton"]] < 0).any().any():
-        raise ValueError("Nilai luas panen, curah hujan, dan produksi tidak boleh negatif.")
-    if len(df) < 8:
-        raise ValueError("Data terlalu sedikit untuk pemodelan dan pengujian.")
-    return df.sort_values(["tahun","kabupaten_kota"])
+# 1. Baca data (dua baris header: nama variabel, lalu tahun)
+raw = pd.read_csv("data/padi_lampung.csv", skiprows=2, header=None)
+data = []
+for i, th in enumerate(TAHUN):
+    data.append(pd.DataFrame({
+        "wilayah": raw[0].str.strip(), "tahun": th,
+        "luas": raw[1 + i], "produksi": raw[4 + i], "hujan": raw[7 + i]}))
+df = pd.concat(data, ignore_index=True)
 
-def analyze(df):
-    # Split acak dengan seed tetap agar hasil dapat direproduksi.
-    # Untuk tujuan peramalan tahun mendatang, gunakan split berdasarkan waktu.
-    X = df[["luas_panen_ha","curah_hujan_mm"]].astype(float).copy()
-    # Skala fitur untuk kestabilan numerik dan interpretasi koefisien
-    X["luas_panen_1000ha"] = X.pop("luas_panen_ha") / 1000
-    X["curah_hujan_100mm"] = X.pop("curah_hujan_mm") / 100
-    X = sm.add_constant(X)
-    y = df["produksi_ton"].astype(float)
-    test_n = max(2, int(round(len(df)*0.2)))
-    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=test_n, random_state=42)
-    model = sm.OLS(ytr, Xtr).fit()
-    pred = model.predict(Xte)
-    residual = yte - pred
-    metrics = {
-      "mae": float(mean_absolute_error(yte,pred)),
-      "mse": float(mean_squared_error(yte,pred)),
-      "rmse": float(np.sqrt(mean_squared_error(yte,pred))),
-      "r2": float(r2_score(yte,pred))
-    }
-    all_pred = model.predict(X)
-    result = df.copy()
-    result["prediksi_ton"] = all_pred
-    result["residual_ton"] = result["produksi_ton"] - result["prediksi_ton"]
-    result["kelompok"] = "Latih"
-    result.loc[Xte.index, "kelompok"] = "Uji"
-    coef = [
-      {"nama":"Konstanta","nilai":float(model.params["const"]),"makna":"Nilai dasar model saat kedua prediktor bernilai nol."},
-      {"nama":"Luas panen (per 1.000 ha)","nilai":float(model.params["luas_panen_1000ha"]),"makna":"Perubahan estimasi produksi untuk tambahan 1.000 ha, dengan curah hujan tetap."},
-      {"nama":"Curah hujan (per 100 mm)","nilai":float(model.params["curah_hujan_100mm"]),"makna":"Perubahan estimasi produksi untuk tambahan 100 mm, dengan luas panen tetap."}
-    ]
-    return model, metrics, result, coef, list(Xte.index)
+# 2. Samakan nama wilayah CSV dengan peta
+geo = json.load(open("data/lampung.geojson"))
+kunci = lambda s: s.upper().replace("KOTA ", "").replace(" ", "")
+kode = {kunci(f["properties"]["nama"]): f["properties"]["kode"] for f in geo["features"]}
+df["kode"] = df["wilayah"].map(lambda s: kode.get(kunci(s)))
+assert df["kode"].notna().all(), "Ada wilayah yang tidak cocok dengan peta"
 
-@app.route("/", methods=["GET","POST"])
-def index():
-    try:
-        if request.method == "POST":
-            f = request.files.get("csv_file")
-            if not f or not f.filename.lower().endswith(".csv"):
-                raise ValueError("Pilih file CSV terlebih dahulu.")
-            df = load_data(f)
-            f.stream.seek(0)
-            f.save(DATA_PATH)
-            flash("CSV berhasil dimuat dan dianalisis.", "success")
-        else:
-            if not os.path.exists(DATA_PATH):
-                return render_template("index.html", empty=True)
-            df = load_data()
-        model, metrics, result, coef, test_idx = analyze(df)
-        selected_year = request.args.get("tahun", "semua")
-        view = result if selected_year == "semua" else result[result.tahun == int(selected_year)]
-        years = sorted(result.tahun.unique().tolist())
-        table = view.sort_values(["tahun","kabupaten_kota"]).to_dict("records")
-        # Data grafik agregat per tahun
-        yearly = result.groupby("tahun",as_index=False).agg(
-          aktual=("produksi_ton","sum"), estimasi=("prediksi_ton","sum"))
-        regions = view.groupby("kabupaten_kota",as_index=False).agg(
-          aktual=("produksi_ton","sum"), estimasi=("prediksi_ton","sum"),
-          hujan=("curah_hujan_mm","mean"), luas=("luas_panen_ha","sum"))
-        return render_template("index.html", empty=False, rows=table, years=years,
-          selected_year=selected_year, metrics=metrics, coef=coef,
-          r2_model=float(model.rsquared), adj_r2=float(model.rsquared_adj),
-          n=len(df), n_train=len(df)-len(test_idx), n_test=len(test_idx),
-          yearly=yearly.to_dict("records"), regions=regions.to_dict("records"),
-          summary=model.summary().as_text())
-    except Exception as e:
-        flash(str(e), "error")
-        return render_template("index.html", empty=not os.path.exists(DATA_PATH))
+# 3. Regresi linier berganda: Y = b0 + b1*X1 + b2*X2
+X = sm.add_constant(df[["luas", "hujan"]])
+model = sm.OLS(df["produksi"], X).fit()
+df["prediksi"] = model.predict(X).round(0)
+df["residual"] = df["produksi"] - df["prediksi"]
+b = model.params
 
-@app.route("/template")
-def template():
-    csv = "kabupaten_kota,tahun,luas_panen_ha,curah_hujan_mm,produksi_ton\nKabupaten A,2023,12000,1800,65000\nKabupaten A,2024,12500,1750,68000\nKabupaten A,2025,13000,1900,70000\nKabupaten B,2023,9000,1600,42000\nKabupaten B,2024,9500,1700,45000\nKabupaten B,2025,9700,1650,46000\nKabupaten C,2023,7000,1500,30000\nKabupaten C,2024,7200,1550,31000\nKabupaten C,2025,7500,1600,33000\n"
-    return send_file(BytesIO(csv.encode("utf-8-sig")), mimetype="text/csv",
-      as_attachment=True, download_name="template_data_pertanian.csv")
+# Titik label nama: pusat poligon terluas tiap wilayah
+def pusat(geom):
+    poligon = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+    terbaik = (0, 0, 0)
+    for p in poligon:
+        xy = p[0]
+        a = cx = cy = 0
+        for (x1, y1, *_), (x2, y2, *_) in zip(xy, xy[1:] + xy[:1]):
+            k = x1 * y2 - x2 * y1
+            a += k; cx += (x1 + x2) * k; cy += (y1 + y2) * k
+        if abs(a) > terbaik[0]:
+            terbaik = (abs(a), cx / (3 * a), cy / (3 * a))
+    return terbaik[1], terbaik[2]
 
-if __name__ == "__main__":
-    app.run(debug=True)
+nama = dict(zip(df["kode"], df["wilayah"]))
+titik = [(nama[f["properties"]["kode"]], *pusat(f["geometry"])) for f in geo["features"]]
+
+# 4. Gambar peta (SVG) dari batas wilayah
+def cincin(geom):
+    poligon = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+    return [r for p in poligon for r in p]
+
+semua = [t for f in geo["features"] for r in cincin(f["geometry"]) for t in r]
+x0, x1 = min(t[0] for t in semua), max(t[0] for t in semua)
+y0, y1 = min(t[1] for t in semua), max(t[1] for t in semua)
+skala = 800 / (x1 - x0)
+
+def xy(lon, lat):
+    return f"{(lon - x0) * skala:.1f},{(y1 - lat) * skala:.1f}"
+
+bentuk = ""
+for f in geo["features"]:
+    d = "".join("M" + "L".join(xy(*t[:2]) for t in r) + "Z" for r in cincin(f["geometry"]))
+    bentuk += f'<path data-kode="{f["properties"]["kode"]}" d="{d}"><title></title></path>'
+# Wilayah kecil: label digeser keluar dan diberi garis penunjuk (dx, dy)
+geser = {"Kota Metro": (220, -35), "Kota Bandar Lampung": (150, 160),
+         "Pesawaran": (-10, 165), "Pesisir Barat": (-45, 75)}
+kode_nama = {n: k for k, n in nama.items()}
+for n, lon, lat in titik:
+    x, y = map(float, xy(lon, lat).split(","))
+    dx, dy = geser.get(n, (0, 0))
+    if dx or dy:
+        bentuk += f'<line x1="{x}" y1="{y}" x2="{x + dx}" y2="{y + dy - 8}"/>'
+    pendek = n.replace("Kota ", "")
+    bentuk += (f'<text x="{x + dx}" y="{y + dy}">{pendek}'
+               f'<tspan class="angka" data-angka="{kode_nama[n]}" x="{x + dx}" dy="17"></tspan></text>')
+peta = f'<svg id="peta" viewBox="-10 -10 880 {(y1 - y0) * skala + 30:.0f}" role="img" aria-label="Peta produksi padi Lampung">{bentuk}</svg>'
+
+baris = df[["wilayah", "tahun", "kode", "luas", "produksi", "hujan", "prediksi"]].to_dict("records")
+isi = json.dumps({"baris": baris, "maks": int(df["produksi"].max())})
+
+html = """<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padi Lampung</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:860px;margin:auto;padding:16px;background:#fff;color:#1d2b1f}
+h1{font-size:1.5rem;text-align:center}
+nav{display:flex;gap:8px;justify-content:center;margin:16px 0}
+button{font:inherit;font-weight:600;padding:10px 28px;border:2px solid #2f6b3a;border-radius:8px;background:#fff;color:#2f6b3a;cursor:pointer}
+button[aria-pressed=true]{background:#2f6b3a;color:#fff}
+#peta{width:100%;height:auto;display:block}
+path{stroke:#fff;stroke-width:1.2}
+text{font-size:13px;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#111;pointer-events:none}
+.angka{font-size:15px;font-weight:700}
+line{stroke:#8a958c;stroke-width:1}
+.legenda{display:flex;align-items:center;gap:8px;justify-content:center;font-size:.85rem;margin-bottom:12px}
+.legenda i{width:180px;height:10px;background:linear-gradient(90deg,#eef5c4,#14532d)}
+#total{text-align:center;font-size:1.1rem}
+.gulir{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid #ddd;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+details{margin:20px 0}summary{cursor:pointer;font-weight:600}
+</style></head><body>
+<h1>Sebaran Produksi Padi Lampung</h1>
+<nav id="tahun"></nav>
+<p id="total"></p>
+__PETA__
+<div class="legenda">Produksi sedikit<i></i>banyak (angka dalam ton)</div>
+<div class="gulir"><table><thead><tr><th>Kabupaten/Kota</th><th>Luas panen (ha)</th><th>Curah hujan (mm)</th><th>Produksi (ton)</th><th>Prediksi (ton)</th></tr></thead><tbody id="isi"></tbody></table></div>
+<details><summary>Regresi linier berganda</summary>
+<p>Y = __B0__ + (__B1__) X1 + (__B2__) X2</p>
+<p>Y = produksi (ton), X1 = luas panen (ha), X2 = curah hujan (mm)</p>
+<p>R² = __R2__. Nilai p: luas panen __P1__, curah hujan __P2__. Model memakai data tiga tahun sekaligus.</p></details>
+<script>
+const D = __DATA__;
+const f = n => Math.round(n).toLocaleString("id-ID");
+function tampil(th) {
+  const d = D.baris.filter(r => r.tahun === th).sort((a, b) => b.produksi - a.produksi);
+  document.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.textContent == th));
+  total.textContent = "Total produksi " + th + ": " + f(d.reduce((s, r) => s + r.produksi, 0)) + " ton";
+  isi.innerHTML = d.map(r => "<tr><td>" + r.wilayah + "</td><td>" + f(r.luas) + "</td><td>" + r.hujan + "</td><td>" + f(r.produksi) + "</td><td>" + f(r.prediksi) + "</td></tr>").join("");
+  d.forEach(r => {
+    const p = document.querySelector('path[data-kode="' + r.kode + '"]');
+    const t = Math.sqrt(r.produksi / D.maks);
+    p.style.fill = "rgb(" + [238, 245, 196].map((a, i) => Math.round(a + ([20, 83, 45][i] - a) * t)).join() + ")";
+    document.querySelector('[data-angka="' + r.kode + '"]').textContent = f(r.produksi);
+    p.firstChild.textContent = r.wilayah + ": " + f(r.produksi) + " ton";
+  });
+}
+[2023, 2024, 2025].forEach(th => {
+  const b = document.createElement("button");
+  b.textContent = th; b.onclick = () => tampil(th); tahun.append(b);
+});
+tampil(2025);
+</script></body></html>"""
+
+ganti = {"__PETA__": peta, "__DATA__": isi,
+         "__B0__": f"{b['const']:,.2f}", "__B1__": f"{b['luas']:,.4f}", "__B2__": f"{b['hujan']:,.4f}",
+         "__R2__": f"{model.rsquared:.4f}", "__P1__": f"{model.pvalues['luas']:.3g}",
+         "__P2__": f"{model.pvalues['hujan']:.3f}"}
+for k, v in ganti.items():
+    html = html.replace(k, v)
+open("docs/index.html", "w", encoding="utf-8").write(html)
+print(model.summary())
